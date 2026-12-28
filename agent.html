@@ -7,25 +7,57 @@
   <link rel="stylesheet" href="agent.css">
 </head>
 <body>
+  <aside id="sidebar" aria-label="Previous conversations">
+    <div class="side-head">
+      <strong>Conversations</strong>
+      <button id="closeSidebar" type="button" title="Hide conversations">‹</button>
+    </div>
+    <button id="newChatBtn" class="primary" type="button">+ New conversation</button>
+    <nav id="conversationList"></nav>
+    <p class="hint">Each conversation keeps its own memory, tabs, and results.
+      Stop a run and tap Resume to continue from the same point.</p>
+  </aside>
+
+  <div id="main">
   <header>
+    <button id="openSidebar" type="button" title="Show previous conversations">☰</button>
     <h1>Browser Agent</h1>
     <span class="badge">BYOK · NVIDIA</span>
+    <span id="currentConversation" class="badge"></span>
+    <span style="flex:1"></span>
+    <button id="openTerminalBtn" type="button"
+      title="Reopen the side terminal on the working tab">Open terminal</button>
   </header>
 
   <section class="settings">
     <label>
-      Working tab (the page the agent acts on)
+      First working tab (extra parallel tabs are opened for you)
       <div class="row">
         <select id="targetTab"></select>
         <button id="refreshTabs" type="button" title="Refresh the list of open tabs">Refresh</button>
       </div>
     </label>
+    <label class="inline">
+      Parallel tabs
+      <select id="parallelTabs" style="width:auto">
+        <option value="1">1 (single tab)</option>
+        <option value="2">2</option>
+        <option value="3" selected>3</option>
+        <option value="4">4</option>
+      </select>
+      <span class="hint">for comparisons and searches</span>
+    </label>
     <p class="hint">
-      This agent page is its own tab. Write a task and tap Run. If no web page tab
-      is open, the agent opens a new tab itself and works there. Keep this tab open while it works.
-      On the working page, tap the <strong>Agent</strong> button for the side terminal:
-      it shows the agent's thinking and status, you can write to it mid-run,
-      and it ends with a summary of what it found.
+      This agent page is its own tab. Write a task and tap Run. For a comparison
+      or a search with alternatives, the agent splits the work across parallel
+      tabs (up to the number above) and works in all of them at once; a simple
+      one-page task stays in a single tab. If no web page tab is open, the agent
+      opens new tabs itself. Keep this tab open while it works: the
+      <strong>Live tabs</strong> cards below show what every tab is doing at the
+      same time, and the side terminal on each working page shows the same
+      all-tabs status. Writing in a page's terminal goes to that page's tab;
+      start a message with <strong>@2</strong> to target Tab 2 from anywhere.
+      Each tab ends with its own result, then one combined summary compares them.
     </p>
     <label>
       NVIDIA API key
@@ -62,6 +94,9 @@
     </label>
   </section>
 
+  <h2 class="log-title">Live tabs</h2>
+  <section id="workers" aria-live="polite"></section>
+
   <h2 class="log-title">Action log</h2>
   <main id="log" aria-live="polite"></main>
 
@@ -75,12 +110,15 @@
 
   <footer>
     <textarea id="task" rows="3"
-      placeholder="Task, e.g. Compare the prices of the first three results and tell me the cheapest"></textarea>
+      placeholder="Task or follow-up in this conversation, e.g. Compare coffee grinders under 1000 shekels in 3 tabs"></textarea>
     <div class="row">
       <button id="runBtn" class="primary" type="button">Run</button>
-      <button id="stopBtn" type="button" disabled>Stop</button>
+      <button id="resumeBtn" type="button" class="hidden"
+        title="Continue the stopped run from the same point">Resume</button>
+      <button id="stopBtn" type="button" disabled>Stop all tabs</button>
     </div>
   </footer>
+  </div>
 
   <script src="agent.js"></script>
 </body>
