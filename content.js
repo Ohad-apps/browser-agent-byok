@@ -15,7 +15,7 @@
 
   let refs = new Map();
 
-  // ---------- visual indicator (fake cursor, highlight, status pill) ----------
+  // ---------- visual indicator (fake cursor + highlight only) ----------
   let visualEnabled = true;
   try {
     chrome.storage?.local.get(["visual"], (v) => { visualEnabled = v?.visual !== false; });
@@ -46,8 +46,7 @@
       <div data-ba="ripple" style="display:none;position:absolute;width:36px;height:36px;border:3px solid #76b900;border-radius:50%;animation:ba-ripple .55s ease-out forwards;"></div>
       <div data-ba="cursor" style="position:absolute;left:50%;top:40%;width:26px;height:26px;transition:left .5s ease,top .5s ease;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45));">
         <svg viewBox="0 0 24 24" width="26" height="26"><path d="M4 2 L20 12 L12.5 13.5 L16 21 L12.8 22.6 L9.4 15 L4 19 Z" fill="#76b900" stroke="#101408" stroke-width="1.4"/></svg>
-      </div>
-      <div data-ba="pill" style="display:none;position:absolute;left:16px;bottom:16px;background:rgba(16,20,8,.92);color:#fff;font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;border:1px solid #76b900;"></div>`;
+      </div>`;
     document.documentElement.appendChild(root);
     overlay = {
       root,
@@ -55,22 +54,189 @@
       box: root.querySelector('[data-ba="box"]'),
       label: root.querySelector('[data-ba="label"]'),
       ripple: root.querySelector('[data-ba="ripple"]'),
-      cursor: root.querySelector('[data-ba="cursor"]'),
-      pill: root.querySelector('[data-ba="pill"]')
+      cursor: root.querySelector('[data-ba="cursor"]')
     };
     return overlay;
   }
   function hideOverlay() { overlay?.root.remove(); overlay = null; }
-  function showPill(text) {
-    if (!visualEnabled) return;
-    const o = ensureOverlay();
-    o.pill.textContent = text;
-    o.pill.style.display = "block";
+  // No separate floating status popup: thinking/status live only in
+  // the side terminal below.
+  function showPill(_text) { /* status goes to the terminal */ }
+  function hidePillSoon(_ms) { /* status goes to the terminal */ }
+
+  // ---------- side terminal (thinking + status + chat + summary) ----------
+  // One panel docked to the side of the page. The agent tab appends
+  // lines to chrome.storage.local "terminalFeed"; this script renders
+  // them (so the feed survives navigation). Writing here sends an
+  // instruction to the agent: mid-run it is read at the next step,
+  // otherwise it starts a new task.
+  let term = null;
+  let termUserCollapsed = false;
+  const seenLineIds = new Set();
+
+  function ensureTerminal() {
+    if (term && document.contains(term.host)) return term;
+    const host = document.createElement("div");
+    host.id = "browser-agent-byok-terminal";
+    host.style.cssText = "position:fixed;top:0;right:0;height:100dvh;z-index:2147483646;";
+    const shadow = host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `
+      <style>
+        * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+        #launcher {
+          position: fixed; right: 14px; bottom: 14px; z-index: 2;
+          background: #101408; color: #fff; border: 1px solid #76b900;
+          border-radius: 999px; padding: 9px 16px; font-size: 13px;
+          font-weight: 700; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.35);
+        }
+        #launcher .dot { display: none; width: 8px; height: 8px; border-radius: 50%;
+          background: #76b900; margin-left: 6px; vertical-align: middle; }
+        #launcher.unread .dot { display: inline-block; }
+        #panel {
+          display: none; flex-direction: column; height: 100dvh;
+          width: min(340px, 88vw); background: rgba(16,20,8,.97); color: #e8eaed;
+          border-left: 1px solid #76b900; box-shadow: -6px 0 24px rgba(0,0,0,.4);
+        }
+        #panel.open { display: flex; }
+        header { display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+          border-bottom: 1px solid rgba(118,185,0,.4); }
+        header b { font-size: 13px; flex: 1; }
+        header span { font-size: 11px; color: #9aa0a6; }
+        header button { background: none; border: 1px solid rgba(255,255,255,.25);
+          color: #fff; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
+        #feed { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex;
+          flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; }
+        .line { white-space: pre-wrap; word-break: break-word; }
+        .line .who { display: block; font-size: 10px; text-transform: uppercase;
+          letter-spacing: .05em; color: #9aa0a6; margin-bottom: 2px; }
+        .line.thinking { color: #c9e7a3; font-style: italic; }
+        .line.status { color: #c4c9cf; }
+        .line.user { background: rgba(118,185,0,.16); border-radius: 8px; padding: 6px 8px; }
+        .line.summary { border: 1px solid #76b900; border-radius: 10px; padding: 8px 10px;
+          background: rgba(118,185,0,.1); }
+        .line.error { border: 1px solid #fca5a5; border-radius: 10px; padding: 8px 10px; }
+        .line a { color: #a5d66d; }
+        footer { display: flex; gap: 8px; padding: 10px 12px;
+          border-top: 1px solid rgba(118,185,0,.4); }
+        #input { flex: 1; min-width: 0; resize: none; border-radius: 8px;
+          border: 1px solid rgba(255,255,255,.3); background: #1e2128; color: #fff;
+          padding: 8px; font-size: 13px; }
+        #send { background: #76b900; color: #101408; border: none; border-radius: 8px;
+          padding: 0 16px; font-weight: 700; cursor: pointer; font-size: 13px; }
+      </style>
+      <button id="launcher" type="button">Agent<span class="dot"></span></button>
+      <section id="panel" aria-label="Browser agent terminal">
+        <header>
+          <b>Browser Agent</b><span>terminal</span>
+          <button id="stop" type="button" title="Stop the agent">Stop</button>
+          <button id="collapse" type="button" title="Collapse">›</button>
+        </header>
+        <div id="feed"></div>
+        <footer>
+          <textarea id="input" rows="2"
+            placeholder="Write to the agent… mid-run it reads this at the next step"></textarea>
+          <button id="send" type="button">Send</button>
+        </footer>
+      </section>`;
+    document.documentElement.appendChild(host);
+    term = {
+      host,
+      launcher: shadow.querySelector("#launcher"),
+      panel: shadow.querySelector("#panel"),
+      feed: shadow.querySelector("#feed"),
+      input: shadow.querySelector("#input")
+    };
+    term.launcher.addEventListener("click", () => openTerminal(true));
+    shadow.querySelector("#collapse").addEventListener("click", () => {
+      termUserCollapsed = true;
+      term.panel.classList.remove("open");
+      term.launcher.style.display = "block";
+    });
+    shadow.querySelector("#stop").addEventListener("click", () => {
+      chrome.runtime.sendMessage({ source: "browser-agent-byok", type: "user-stop" }, () => void chrome.runtime.lastError);
+      appendLine({ kind: "status", text: "Stop requested." });
+    });
+    const send = () => {
+      const text = term.input.value.trim();
+      if (!text) return;
+      term.input.value = "";
+      appendLine({ kind: "user", text });
+      chrome.runtime.sendMessage(
+        { source: "browser-agent-byok", type: "user-instruction", text },
+        (res) => {
+          if (chrome.runtime.lastError || !res?.ok) {
+            appendLine({ kind: "error", text: "Could not reach the agent. Open the agent tab from the extensions menu, then try again." });
+          } else {
+            appendLine({ kind: "status", text: res.note || "Sent. The agent reads it at the next step." });
+          }
+        }
+      );
+    };
+    shadow.querySelector("#send").addEventListener("click", send);
+    term.input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+    });
+    // Render the stored feed (survives navigation) and follow updates.
+    try {
+      chrome.storage?.local.get(["terminalFeed", "agentRunning"], (v) => {
+        for (const line of v?.terminalFeed || []) appendLine(line, true);
+        if (v?.agentRunning) openTerminal(false);
+        else if ((v?.terminalFeed || []).length) term.launcher.classList.add("unread");
+      });
+      chrome.storage?.onChanged.addListener((changes) => {
+        if (changes.terminalFeed) {
+          for (const line of changes.terminalFeed.newValue || []) appendLine(line);
+        }
+        if (changes.agentRunning?.newValue) openTerminal(false);
+      });
+    } catch { /* storage unavailable */ }
+    return term;
   }
-  function hidePillSoon(ms = 1400) {
-    if (!overlay) return;
-    setTimeout(() => { if (overlay) overlay.pill.style.display = "none"; }, ms);
+
+  function openTerminal(byUser) {
+    const t = ensureTerminal();
+    if (byUser) termUserCollapsed = false;
+    if (!byUser && termUserCollapsed) { t.launcher.classList.add("unread"); return; }
+    t.panel.classList.add("open");
+    t.launcher.style.display = "none";
+    t.launcher.classList.remove("unread");
+    t.feed.scrollTop = t.feed.scrollHeight;
   }
+
+  const WHO = { thinking: "Thinking", status: "Agent", user: "You", summary: "Summary", error: "Error" };
+  function appendLine(line, restoring = false) {
+    if (!line || !line.text) return;
+    if (line.id) {
+      if (seenLineIds.has(line.id)) return;
+      seenLineIds.add(line.id);
+    }
+    const t = ensureTerminal();
+    const div = document.createElement("div");
+    div.className = `line ${line.kind || "status"}`;
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = WHO[line.kind] || "Agent";
+    div.append(who);
+    // Linkify URLs in summaries so found items are tappable.
+    const parts = String(line.text).split(/(https?:\/\/[^\s)]+)/g);
+    for (const part of parts) {
+      if (/^https?:\/\//.test(part)) {
+        const a = document.createElement("a");
+        a.href = part; a.textContent = part; a.target = "_blank"; a.rel = "noreferrer";
+        div.append(a);
+      } else div.append(document.createTextNode(part));
+    }
+    t.feed.append(div);
+    while (t.feed.children.length > 200) t.feed.firstChild.remove();
+    t.feed.scrollTop = t.feed.scrollHeight;
+    if (!restoring && (line.kind === "summary" || line.kind === "error")) openTerminal(false);
+    else if (!t.panel.classList.contains("open")) t.launcher.classList.add("unread");
+  }
+
+  // Show the launcher as soon as the page loads so the terminal is
+  // reachable before a run starts.
+  if (document.body) ensureTerminal();
+  else document.addEventListener("DOMContentLoaded", () => ensureTerminal(), { once: true });
   function moveCursorTo(x, y) {
     if (!visualEnabled) return;
     const o = ensureOverlay();
@@ -158,6 +324,7 @@
     for (const el of document.querySelectorAll(SELECTOR)) {
       if (elements.length >= 200) break;
       if (seen.has(el) || !visible(el)) continue;
+      if (el.closest("#browser-agent-byok-overlay, #browser-agent-byok-terminal")) continue;
       seen.add(el);
       const ref = elements.length + 1;
       refs.set(ref, el);
