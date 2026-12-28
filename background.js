@@ -45,29 +45,49 @@ chrome.action.onClicked.addListener((tab) => {
 });
 
 // Instructions typed in the side terminal on the page. They are queued
-// in storage; the agent tab consumes the queue (mid-run: read at the
-// next step; idle: starts a new task). The agent tab is opened in the
-// background if needed, so the page the user is watching stays in front.
+// in storage with the page's tab id, so with parallel tabs the agent
+// routes each instruction to the tab it was written in ("@2 ..." in
+// the text overrides that). The agent tab consumes the queue (mid-run:
+// read at the next step; idle: starts a new task). The agent tab is
+// opened in the background if needed, so the page the user is
+// watching stays in front.
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.source !== "browser-agent-byok") return false;
   if (msg.type === "user-instruction" && msg.text) {
     (async () => {
       const { pendingInstructions = [], agentRunning } =
         await chrome.storage.local.get(["pendingInstructions", "agentRunning"]);
-      pendingInstructions.push({ id: `${Date.now()}-${Math.random()}`, text: String(msg.text) });
+      pendingInstructions.push({
+        id: `${Date.now()}-${Math.random()}`,
+        text: String(msg.text),
+        tabId: sender.tab?.id ?? null
+      });
       await chrome.storage.local.set({ pendingInstructions });
       await openAgentTab(sender.tab, { activate: false });
       sendResponse({
         ok: true,
         note: agentRunning
-          ? "Sent. The agent reads it at the next step."
+          ? "Sent. That tab reads it at its next step."
           : "Sent. Starting this as a new task."
       });
     })().catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
     return true; // async response
   }
   if (msg.type === "user-stop") {
-    chrome.storage.local.set({ stopRequestedAt: Date.now() });
+    // Stop in a page terminal stops that page's tab only.
+    chrome.storage.local.set({
+      stopRequestedAt: Date.now(),
+      stopTabId: sender.tab?.id ?? null
+    });
+    return false;
+  }
+  if (msg.type === "focus-tab" && msg.tabId != null) {
+    (async () => {
+      const tab = await chrome.tabs.update(msg.tabId, { active: true }).catch(() => null);
+      if (tab?.windowId != null) {
+        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      }
+    })();
     return false;
   }
   return false;
