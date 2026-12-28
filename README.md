@@ -14,7 +14,7 @@ Accessibility tree first, pixels second, the same approach Claude in Chrome uses
 
 ## Visual indicator
 
-While it works you can see what the agent is doing on the page itself: a fake cursor moves to the element it is about to use, the element is highlighted with a label like `Clicking [12] Add to cart`, a ripple marks the click, a scan line and status pill show when it is reading the page or scrolling. The side panel keeps a timestamped action log: what it looked at, what it did, and the result.
+While it works you can see what the agent is doing on the page itself: a fake cursor moves to the element it is about to use, the element is highlighted with a label like `Clicking [12] Add to cart`, a ripple marks the click, a scan line and status pill show when it is reading the page or scrolling. The agent tab keeps a timestamped action log: what it looked at, what it did, and the result.
 
 Turn it off any time with the **"Show cursor and visual indicator on the page"** toggle in Settings (on by default).
 
@@ -22,7 +22,7 @@ Turn it off any time with the **"Show cursor and visual indicator on the page"**
 
 - Your API key is stored only in `chrome.storage.local` in your browser. It is sent only to `integrate.api.nvidia.com`.
 - Page content (element names and visible text, and a screenshot only in the stuck case above) is sent to NVIDIA with your key. Do not run it on pages you would not paste into a chat.
-- Sensitive actions ask first: clicking buy/checkout/pay/submit/send/delete/login-style buttons, and typing into password fields, require your approval in the side panel.
+- Sensitive actions ask first: clicking buy/checkout/pay/submit/send/delete/login-style buttons, and typing into password fields, require your approval in the agent tab.
 - Page content is treated as untrusted data in the system prompt; instructions found in a page are not followed.
 - A step limit (default 20) and a Stop button bound every run.
 
@@ -32,8 +32,15 @@ Turn it off any time with the **"Show cursor and visual indicator on the page"**
 2. Open `chrome://extensions` in Chrome.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the unzipped folder.
-5. Click the extension icon to open the side panel.
-6. Paste your NVIDIA API key (from build.nvidia.com), pick a model (the Load button fetches the models your key can reach), and give it a task.
+5. Click the extension icon. The agent opens as a normal tab (not a side panel, so it also works in Edge on Android).
+6. Paste your NVIDIA API key (from build.nvidia.com), pick a model (the Load button fetches the models your key can reach), check the working tab at the top, and give it a task. Then switch to the working tab to watch; keep the agent tab open while it works.
+
+## Install on a tablet (Edge Canary on Android)
+
+1. Download `browser-agent-byok.crx` from the `dist/` folder in this repo.
+2. In Edge Canary, open Settings, then About, and tap the version number repeatedly to enable developer options.
+3. In developer options, choose the install-extension-from-CRX option and pick the downloaded file.
+4. Open a web page, tap the extension in the extensions menu, and the agent opens in its own tab with that page preselected as the working tab.
 
 ## Example tasks
 
