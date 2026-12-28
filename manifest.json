@@ -22,7 +22,7 @@
       "run_at": "document_idle"
     }
   ],
-  "description": "A bring-your-own-key browser agent powered by NVIDIA models. Reads pages through the accessibility tree first; screenshots are off by default.",
+  "description": "A bring-your-own-key browser agent powered by NVIDIA models. Side terminal on the page shows its thinking, takes instructions mid-run, and ends with a summary. Screenshots are off by default.",
   "host_permissions": [
     "<all_urls>",
     "https://integrate.api.nvidia.com/*"
@@ -40,5 +40,5 @@
     "tabs",
     "activeTab"
   ],
-  "version": "0.3.0"
+  "version": "0.4.0"
 }
