@@ -14,14 +14,31 @@ Accessibility tree first, pixels second, the same approach Claude in Chrome uses
 
 If NVIDIA answers `503 content safety screening is temporarily unavailable` on a screenshot request, the run does not stop: it waits a few seconds and retries once, and if that fails too it drops the screenshot, pauses screenshots for a minute, and continues from the page structure.
 
+## Parallel tabs
+
+Comparisons and searches with alternatives split across tabs that work **at the same time**. Set **Parallel tabs** (1-4, default 3) in the agent tab; the model decides how many the task really needs, one distinct site, source, or search angle per tab, and a simple one-page task stays in a single tab. The first tab reuses the selected working tab, the rest open as fresh background tabs.
+
+You see every tab at once, two ways:
+
+- **Live tabs dashboard** in the agent tab: one card per tab with its color, status (reading / thinking / acting / waiting / done), step count, current page, what it is doing right now, and its result when finished. **View tab** jumps to that tab; **Stop this tab** stops only it. The footer button stops all tabs.
+- **All-tabs status bar** at the top of the side terminal on every working page: the same cards in miniature, tap one to jump to that tab. Feed lines are tagged and color-coded by tab, so the interleaved thinking stays readable.
+
+Each tab ends with its own result card, then one combined summary compares them and names the winner. If the split or the combining step fails, that is shown and the task still runs (single tab, or per-tab results uncombined) instead of failing silently.
+
+## Conversations, memory, stop and resume
+
+The agent tab has a **conversations sidebar** (previous requests, ChatGPT/Claude style; ☰ toggles it on narrow screens). Each conversation keeps its **own memory**: its turns, terminal feed, action log, parallel tabs, and per-tab history, stored only in this browser (last 30 conversations). Writing a follow-up in a conversation continues it with that memory; **+ New conversation** starts with fresh memory. Conversations can be deleted with ×.
+
+**Stop and continue from the same point:** stop all tabs, one tab, or the tab whose terminal you are in, then tap **Resume**. Unfinished tabs continue at the step they stopped, in the same tab if it is still open (reopened at its last page if it was closed), with their previous actions in context and a fresh step budget; finished tabs keep their results, and the combined summary runs at the end. A run interrupted by closing the agent tab is marked resumable too.
+
 ## Side terminal
 
 One terminal docked to the side of the working page (tap the **Agent** button to open it). Everything lives there, no separate floating popup:
 
 - **Thinking and status** stream in as it works: what it is reading, what it noticed, what it is about to click.
-- **Write to it mid-run**: type an extra instruction ("only Nike", "cheaper than 300") and Send. The agent reads it at the next step and adjusts. When it is idle, writing in the terminal starts a new task.
+- **Write to it mid-run**: type an extra instruction ("only Nike", "cheaper than 300") and Send. Writing in a working tab's terminal goes to that tab; start a message with **@2** to target Tab 2 from anywhere; anything else goes to every running tab. It is read at the next step. When idle, writing in the terminal starts a new task.
 - **Summary at the end**: when the task finishes, the terminal shows a summary card: what it found, the exact item, its price, and a tappable link. If you asked a question, the summary answers it.
-- A Stop button and a collapse button are in the terminal header. The feed survives page navigation.
+- A Stop button (stops that page's tab) and a × close button are in the terminal header. After closing, reopen it any time with the **Open terminal** button that stays on the page, the **Open terminal** button in the agent tab header, or the **Terminal** button on a Live tabs card. The feed survives page navigation.
 
 ## Visual indicator
 
