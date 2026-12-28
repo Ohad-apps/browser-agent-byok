@@ -82,10 +82,21 @@
       <input id="screenshots" type="checkbox">
       <span>Allow screenshots when stuck</span>
     </label>
+    <label class="inline">
+      Screenshot quality
+      <select id="screenshotQuality" style="width:auto">
+        <option value="low" selected>Low (fastest)</option>
+        <option value="medium">Medium</option>
+        <option value="high">High (clearest)</option>
+      </select>
+      <span class="hint">smaller = faster, small text may blur</span>
+    </label>
     <p class="hint">
       Off by default. The agent reads the page structure (accessibility tree) first.
       Only if this is on <em>and</em> the agent gets stuck will it send one screenshot
-      to the model. Page content is sent to NVIDIA with your key.
+      to the model. The screenshot is shrunk and JPEG-compressed before sending,
+      at the quality above (Low by default, for speed).
+      Page content is sent to NVIDIA with your key.
       The key is stored only in this browser.
     </p>
     <label class="inline">
