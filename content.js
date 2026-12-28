@@ -104,6 +104,24 @@
         header span { font-size: 11px; color: #9aa0a6; }
         header button { background: none; border: 1px solid rgba(255,255,255,.25);
           color: #fff; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
+        #workers { display: none; grid-template-columns: 1fr 1fr; gap: 6px;
+          padding: 8px 10px; border-bottom: 1px solid rgba(118,185,0,.4); }
+        #workers.show { display: grid; }
+        .wcard { text-align: left; background: rgba(255,255,255,.05); color: #e8eaed;
+          border: 1px solid rgba(255,255,255,.18); border-left: 4px solid #76b900;
+          border-radius: 8px; padding: 6px 8px; cursor: pointer; min-width: 0; }
+        .wcard .wname { display: flex; align-items: center; gap: 5px;
+          font-size: 11.5px; font-weight: 700; white-space: nowrap;
+          overflow: hidden; text-overflow: ellipsis; }
+        .wcard .wdot { width: 8px; height: 8px; border-radius: 50%; flex: none;
+          background: #9aa0a6; }
+        .wcard.running .wdot { animation: ba-pulse-dot 1s ease-in-out infinite alternate; }
+        @keyframes ba-pulse-dot { from { opacity: .35; } to { opacity: 1; } }
+        .wcard .wstate { font-size: 10px; text-transform: uppercase;
+          letter-spacing: .04em; color: #9aa0a6; }
+        .wcard .wcurrent { font-size: 11.5px; color: #c4c9cf; margin-top: 2px;
+          display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+          overflow: hidden; word-break: break-word; }
         #feed { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex;
           flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; }
         .line { white-space: pre-wrap; word-break: break-word; }
@@ -124,17 +142,18 @@
         #send { background: #76b900; color: #101408; border: none; border-radius: 8px;
           padding: 0 16px; font-weight: 700; cursor: pointer; font-size: 13px; }
       </style>
-      <button id="launcher" type="button">Agent<span class="dot"></span></button>
+      <button id="launcher" type="button" title="Open the agent terminal">Open terminal<span class="dot"></span></button>
       <section id="panel" aria-label="Browser agent terminal">
         <header>
           <b>Browser Agent</b><span>terminal</span>
-          <button id="stop" type="button" title="Stop the agent">Stop</button>
-          <button id="collapse" type="button" title="Collapse">›</button>
+          <button id="stop" type="button" title="Stop this tab's agent">Stop</button>
+          <button id="collapse" type="button" title="Close terminal (reopen with the Open terminal button)">×</button>
         </header>
+        <div id="workers" aria-label="All parallel tabs"></div>
         <div id="feed"></div>
         <footer>
           <textarea id="input" rows="2"
-            placeholder="Write to the agent… mid-run it reads this at the next step"></textarea>
+            placeholder="Write to the agent… @2 targets Tab 2, writing here targets this tab"></textarea>
           <button id="send" type="button">Send</button>
         </footer>
       </section>`;
@@ -143,6 +162,7 @@
       host,
       launcher: shadow.querySelector("#launcher"),
       panel: shadow.querySelector("#panel"),
+      workers: shadow.querySelector("#workers"),
       feed: shadow.querySelector("#feed"),
       input: shadow.querySelector("#input")
     };
@@ -154,7 +174,16 @@
     });
     shadow.querySelector("#stop").addEventListener("click", () => {
       chrome.runtime.sendMessage({ source: "browser-agent-byok", type: "user-stop" }, () => void chrome.runtime.lastError);
-      appendLine({ kind: "status", text: "Stop requested." });
+      appendLine({ kind: "status", text: "Stop requested for this tab." });
+    });
+    // All-tabs status bar: one card per parallel tab, tap to jump there.
+    term.workers.addEventListener("click", (e) => {
+      const card = e.target.closest?.("[data-tab-id]");
+      if (!card) return;
+      chrome.runtime.sendMessage(
+        { source: "browser-agent-byok", type: "focus-tab", tabId: Number(card.dataset.tabId) },
+        () => void chrome.runtime.lastError
+      );
     });
     const send = () => {
       const text = term.input.value.trim();
@@ -178,12 +207,14 @@
     });
     // Render the stored feed (survives navigation) and follow updates.
     try {
-      chrome.storage?.local.get(["terminalFeed", "agentRunning"], (v) => {
+      chrome.storage?.local.get(["terminalFeed", "agentRunning", "workerStates"], (v) => {
+        renderWorkers(v?.workerStates || []);
         for (const line of v?.terminalFeed || []) appendLine(line, true);
         if (v?.agentRunning) openTerminal(false);
         else if ((v?.terminalFeed || []).length) term.launcher.classList.add("unread");
       });
       chrome.storage?.onChanged.addListener((changes) => {
+        if (changes.workerStates) renderWorkers(changes.workerStates.newValue || []);
         if (changes.terminalFeed) {
           for (const line of changes.terminalFeed.newValue || []) appendLine(line);
         }
@@ -191,6 +222,39 @@
       });
     } catch { /* storage unavailable */ }
     return term;
+  }
+
+  // One card per parallel tab at the top of the terminal, so whichever
+  // page you are watching, you see what every tab is doing right now.
+  function renderWorkers(states) {
+    const t = ensureTerminal();
+    t.workers.innerHTML = "";
+    t.workers.classList.toggle("show", states.length > 0);
+    for (const w of states) {
+      const done = ["done", "error", "stopped"].includes(w.status);
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `wcard${done ? "" : " running"}`;
+      card.style.borderLeftColor = w.color || "#76b900";
+      if (w.tabId != null) card.dataset.tabId = String(w.tabId);
+      card.title = w.task || "";
+      const name = document.createElement("span");
+      name.className = "wname";
+      const dot = document.createElement("span");
+      dot.className = "wdot";
+      dot.style.background = done
+        ? (w.status === "done" ? "#2f9e44" : "#e03131")
+        : (w.color || "#76b900");
+      name.append(dot, document.createTextNode(w.label || `Tab ${w.n}`));
+      const state = document.createElement("div");
+      state.className = "wstate";
+      state.textContent = `${w.status}${w.step ? ` · step ${w.step}/${w.maxSteps}` : ""}`;
+      const current = document.createElement("div");
+      current.className = "wcurrent";
+      current.textContent = w.result || w.current || w.task || "";
+      card.append(name, state, current);
+      t.workers.append(card);
+    }
   }
 
   function openTerminal(byUser) {
@@ -213,9 +277,15 @@
     const t = ensureTerminal();
     const div = document.createElement("div");
     div.className = `line ${line.kind || "status"}`;
+    if (line.color) {
+      div.style.borderLeft = `3px solid ${line.color}`;
+      div.style.paddingLeft = "7px";
+    }
     const who = document.createElement("span");
     who.className = "who";
-    who.textContent = WHO[line.kind] || "Agent";
+    who.textContent = line.label
+      ? `${line.label} · ${WHO[line.kind] || "Agent"}`
+      : (WHO[line.kind] || "Agent");
     div.append(who);
     // Linkify URLs in summaries so found items are tappable.
     const parts = String(line.text).split(/(https?:\/\/[^\s)]+)/g);
@@ -234,9 +304,17 @@
   }
 
   // Show the launcher as soon as the page loads so the terminal is
-  // reachable before a run starts.
+  // reachable before a run starts, and can always be reopened after
+  // closing it. If the page removes our host, bring it back.
   if (document.body) ensureTerminal();
   else document.addEventListener("DOMContentLoaded", () => ensureTerminal(), { once: true });
+  setInterval(() => {
+    if (!term || !document.contains(term.host)) {
+      term = null;
+      seenLineIds.clear();
+      ensureTerminal();
+    }
+  }, 2000);
   function moveCursorTo(x, y) {
     if (!visualEnabled) return;
     const o = ensureOverlay();
@@ -382,6 +460,7 @@
 
   async function act(msg) {
     if (typeof msg.visual === "boolean") { visualEnabled = msg.visual; if (!visualEnabled) hideOverlay(); }
+    if (msg.type === "open-terminal") { openTerminal(true); return { ok: true, result: "Terminal opened" }; }
     if (msg.type === "snapshot") return { ok: true, snapshot: snapshot() };
     if (msg.type === "scroll") {
       const amount = Math.min(Math.max(msg.amount || 600, 100), 3000);
