@@ -12,6 +12,8 @@ Accessibility tree first, pixels second, the same approach Claude in Chrome uses
 
 **Screenshots are off by default.** There is a toggle, "Allow screenshots when stuck". Only when it is on *and* the agent repeats the same action on an unchanged page (or the model keeps replying with invalid actions) does the extension capture the visible tab and send one screenshot to the model. Use a vision model such as `nvidia/nemotron-3.5-super-vl-120b-a12b` for that to help.
 
+**Screenshot quality** (Low / Medium / High, **Low by default**): before sending, the screenshot is shrunk and JPEG-compressed — Low caps it at 800px wide, Medium at 1280px, High at 1920px. A smaller image uploads faster and the model processes it faster; the trade-off is that small text can blur, so raise the quality if the model keeps misreading the page.
+
 If NVIDIA answers `503 content safety screening is temporarily unavailable` on a screenshot request, the run does not stop: it waits a few seconds and retries once, and if that fails too it drops the screenshot, pauses screenshots for a minute, and continues from the page structure.
 
 ## Parallel tabs
