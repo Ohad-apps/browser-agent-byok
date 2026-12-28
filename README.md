@@ -33,14 +33,14 @@ Turn it off any time with the **"Show cursor and visual indicator on the page"**
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the unzipped folder.
 5. Click the extension icon. The agent opens as a normal tab (not a side panel, so it also works in Edge on Android).
-6. Paste your NVIDIA API key (from build.nvidia.com), pick a model (the Load button fetches the models your key can reach), check the working tab at the top, and give it a task. Then switch to the working tab to watch; keep the agent tab open while it works.
+6. Paste your NVIDIA API key (from build.nvidia.com), pick a model (the Load button fetches the models your key can reach), and give it a task. If no web page tab is open, Run opens a new tab and the agent works there; keep the agent tab open while it works.
 
 ## Install on a tablet (Edge Canary on Android)
 
 1. Download `browser-agent-byok.crx` from the `dist/` folder in this repo.
 2. In Edge Canary, open Settings, then About, and tap the version number repeatedly to enable developer options.
 3. In developer options, choose the install-extension-from-CRX option and pick the downloaded file.
-4. Open a web page, tap the extension in the extensions menu, and the agent opens in its own tab with that page preselected as the working tab.
+4. Tap the extension in the extensions menu and the agent opens in its own tab. Write a task and tap Run; if no web page tab is open, the agent opens a new tab itself and works there.
 
 ## Example tasks
 
