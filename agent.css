@@ -67,3 +67,67 @@ footer .row button { flex: 1; }
 
 .log-title { font-size: 12px; margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .msg .time { float: right; font-size: 11px; color: var(--muted); }
+
+/* Live tabs dashboard: one card per parallel tab, all visible at once. */
+#workers {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+#workers .empty { color: var(--muted); font-size: 12.5px; margin: 0; }
+.worker {
+  border: 1px solid var(--border); border-left: 5px solid var(--accent);
+  border-radius: 10px; padding: 8px 10px; background: var(--panel);
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.worker header { display: flex; align-items: center; gap: 6px; }
+.worker .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #9aa0a6; }
+.worker.running .dot { background: var(--accent); animation: worker-pulse 1s ease-in-out infinite alternate; }
+.worker.done .dot { background: #2f9e44; }
+.worker.error .dot, .worker.stopped .dot { background: #e03131; }
+@keyframes worker-pulse { from { opacity: .35; } to { opacity: 1; } }
+.worker .name { font-weight: 700; font-size: 13px; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.worker .state { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.worker .page { font-size: 12px; color: var(--muted); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.worker .current { font-size: 12.5px; word-break: break-word; }
+.worker .result { font-size: 12.5px; border-top: 1px dashed var(--border);
+  padding-top: 5px; max-height: 110px; overflow-y: auto; white-space: pre-wrap;
+  word-break: break-word; }
+.worker .row button { flex: 1; padding: 5px 8px; font-size: 12px; }
+
+/* Conversations sidebar (previous requests, ChatGPT/Claude style). */
+body { flex-direction: row; max-width: none; padding: 0; gap: 0; }
+#sidebar {
+  width: 252px; flex: none; display: flex; flex-direction: column; gap: 8px;
+  padding: 12px; border-right: 1px solid var(--border); background: var(--panel);
+  height: 100dvh; overflow: hidden;
+}
+#sidebar.hidden-side { display: none; }
+.side-head { display: flex; align-items: center; justify-content: space-between; }
+#conversationList { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.conv {
+  display: flex; align-items: center; gap: 6px; text-align: left; width: 100%;
+  padding: 8px 9px; border-radius: 9px; border: 1px solid transparent;
+  background: transparent; color: var(--fg); cursor: pointer; min-width: 0;
+}
+.conv:hover { border-color: var(--border); }
+.conv.active { background: var(--bg); border-color: var(--accent); }
+.conv .cdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #9aa0a6; }
+.conv .cdot.running { background: var(--accent); }
+.conv .cdot.done { background: #2f9e44; }
+.conv .cdot.stopped, .conv .cdot.error { background: #e03131; }
+.conv .ctitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-size: 13px; }
+.conv .cmeta { display: block; font-size: 11px; color: var(--muted); }
+.conv .cdel { flex: none; border: none; background: none; color: var(--muted);
+  padding: 2px 5px; font-size: 14px; }
+#main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px; height: 100dvh; max-width: 920px; margin: 0 auto; width: 100%;
+}
+#resumeBtn { border-color: var(--accent); font-weight: 600; }
+@media (max-width: 760px) {
+  #sidebar { position: fixed; left: 0; top: 0; z-index: 50;
+    box-shadow: 6px 0 24px rgba(0,0,0,.35); }
+}
