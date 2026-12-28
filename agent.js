@@ -105,7 +105,7 @@ async function refreshTargetTabs() {
   if (!tabs.length) {
     const opt = document.createElement("option");
     opt.value = "";
-    opt.textContent = "No web page tab open. Open a page, then tap Refresh.";
+    opt.textContent = "No web page tab open. Run will open a new tab.";
     select.append(opt);
     return null;
   }
@@ -122,22 +122,41 @@ $("targetTab").addEventListener("change", () => {
 });
 window.addEventListener("focus", () => { if (!running) refreshTargetTabs(); });
 
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// No web page open (or the working tab was closed): open a fresh tab
+// ourselves and work on it, so Run works straight from this page.
+async function openWorkingTab() {
+  log("step", "Working tab", "No web page tab open. Opening a new tab to work on.");
+  const tab = await chrome.tabs.create({ url: "https://www.google.com/", active: true });
+  // Wait until it finishes loading (or give up waiting after ~12s).
+  for (let i = 0; i < 40; i++) {
+    const current = await chrome.tabs.get(tab.id).catch(() => null);
+    if (!current || current.status === "complete") break;
+    await sleepMs(300);
+  }
+  await chrome.storage.local.set({ targetTabId: tab.id });
+  await refreshTargetTabs();
+  const select = $("targetTab");
+  if ([...select.options].some((o) => Number(o.value) === tab.id)) {
+    select.value = String(tab.id);
+  }
+  return chrome.tabs.get(tab.id);
+}
+
 async function targetTab() {
   let id = Number($("targetTab").value) || null;
   if (!id) id = await refreshTargetTabs();
-  if (!id) {
-    throw new Error("No web page tab to work on. Open a normal web page in another tab, then tap Refresh above.");
-  }
+  if (!id) return openWorkingTab();
   let tab;
   try {
     tab = await chrome.tabs.get(id);
   } catch {
-    await refreshTargetTabs();
-    throw new Error("The working tab was closed. Pick another tab above and run again.");
+    id = await refreshTargetTabs();
+    if (!id) return openWorkingTab();
+    tab = await chrome.tabs.get(id);
   }
-  if (!isWebTab(tab)) {
-    throw new Error("The working tab is not a normal web page. Pick a web page tab above.");
-  }
+  if (!isWebTab(tab)) return openWorkingTab();
   return tab;
 }
 
@@ -424,6 +443,6 @@ $("task").addEventListener("keydown", (e) => {
 loadSettings();
 refreshTargetTabs();
 log("step", "Ready",
-  "Paste your NVIDIA API key, check the working tab above, and give the agent a task. " +
-  "Then switch to the working tab to watch it. Keep this tab open while it works. " +
+  "Paste your NVIDIA API key and give the agent a task, then tap Run. " +
+  "If no web page tab is open, the agent opens a new tab itself and works there. Keep this tab open while it works. " +
   "It reads the page structure first. Screenshots are off unless you enable them above.");
