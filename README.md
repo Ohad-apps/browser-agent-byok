@@ -12,11 +12,20 @@ Accessibility tree first, pixels second, the same approach Claude in Chrome uses
 
 **Screenshots are off by default.** There is a toggle, "Allow screenshots when stuck". Only when it is on *and* the agent repeats the same action on an unchanged page (or the model keeps replying with invalid actions) does the extension capture the visible tab and send one screenshot to the model. Use a vision model such as `nvidia/nemotron-3.5-super-vl-120b-a12b` for that to help.
 
+## Side terminal
+
+One terminal docked to the side of the working page (tap the **Agent** button to open it). Everything lives there, no separate floating popup:
+
+- **Thinking and status** stream in as it works: what it is reading, what it noticed, what it is about to click.
+- **Write to it mid-run**: type an extra instruction ("only Nike", "cheaper than 300") and Send. The agent reads it at the next step and adjusts. When it is idle, writing in the terminal starts a new task.
+- **Summary at the end**: when the task finishes, the terminal shows a summary card: what it found, the exact item, its price, and a tappable link. If you asked a question, the summary answers it.
+- A Stop button and a collapse button are in the terminal header. The feed survives page navigation.
+
 ## Visual indicator
 
-While it works you can see what the agent is doing on the page itself: a fake cursor moves to the element it is about to use, the element is highlighted with a label like `Clicking [12] Add to cart`, a ripple marks the click, a scan line and status pill show when it is reading the page or scrolling. The agent tab keeps a timestamped action log: what it looked at, what it did, and the result.
+While it works you can also see where it acts on the page itself: a fake cursor moves to the element it is about to use, the element is highlighted with a label like `Clicking [12] Add to cart`, and a ripple marks the click. The agent tab keeps a timestamped action log.
 
-Turn it off any time with the **"Show cursor and visual indicator on the page"** toggle in Settings (on by default).
+Turn the cursor off any time with the **"Show cursor and visual indicator on the page"** toggle in Settings (on by default). The terminal stays.
 
 ## Safety
 
