@@ -10,6 +10,9 @@ const SENSITIVE = /\b(buy|checkout|pay|payment|order|purchase|place order|submit
 let running = false;
 let stopRequested = false;
 const midRunInstructions = []; // typed in the page terminal during a run
+// After NVIDIA's safety screening 503s on a screenshot, skip screenshots
+// for a while and keep working from the page structure instead of stopping.
+let screenshotCooldownUntil = 0;
 
 // ---------- side terminal feed ----------
 // Thinking/status/summary lines are appended to storage; the content
@@ -221,10 +224,69 @@ async function callModel(messages) {
   }
   if (!res.ok) {
     const text = (await res.text()).slice(0, 300);
-    throw new Error(`NVIDIA API ${res.status}: ${text}`);
+    const err = new Error(`NVIDIA API ${res.status}: ${text}`);
+    err.status = res.status;
+    err.body = text;
+    throw err;
   }
   const data = await res.json();
   return data.choices?.[0]?.message?.content || "";
+}
+
+function isSafetyScreening503(err) {
+  return err?.status === 503 && /content safety screening/i.test(err?.body || err?.message || "");
+}
+
+// Same messages with any screenshot image removed, so the run can
+// continue from the page structure alone.
+function withoutScreenshot(messages) {
+  return messages.map((m) => {
+    if (!Array.isArray(m.content)) return m;
+    const content = m.content
+      .filter((part) => part.type !== "image_url")
+      .map((part) => part.type === "text"
+        ? { ...part, text: part.text.replace(/\n\nA screenshot of the current page is attached[^\n]*/, "") }
+        : part);
+    return { ...m, content };
+  });
+}
+
+// NVIDIA's content safety screening sometimes 503s, especially on a
+// request carrying a screenshot. That must not kill the run: wait a
+// few seconds and retry once; if it fails again, drop the screenshot,
+// cool screenshots down for a minute, and continue without it. Only
+// if even the text-only request keeps 503ing does the error surface.
+async function callModelResilient(messages, { hasScreenshot, history }) {
+  try {
+    return await callModel(messages);
+  } catch (err) {
+    if (!isSafetyScreening503(err)) throw err;
+    log("step", "Agent", "NVIDIA safety screening is temporarily unavailable (503). Waiting a few seconds and retrying.");
+    terminal("status", "NVIDIA safety screening hiccup (503). Waiting a few seconds and retrying…");
+    await sleep(3000);
+    if (stopRequested) throw err;
+    try {
+      return await callModel(messages);
+    } catch (err2) {
+      if (!isSafetyScreening503(err2)) throw err2;
+      if (!hasScreenshot) {
+        await sleep(5000);
+        return callModel(messages); // last try; a further 503 surfaces as an error
+      }
+      screenshotCooldownUntil = Date.now() + 60_000;
+      log("step", "Agent", "Safety screening still unavailable. Continuing without the screenshot; screenshots paused for a minute.");
+      terminal("status", "Still unavailable. Continuing without the screenshot.");
+      history.push("A screenshot was dropped because NVIDIA safety screening returned 503 twice. Continue from the page structure and try a different element or approach.");
+      await sleep(2000);
+      try {
+        return await callModel(withoutScreenshot(messages));
+      } catch (err3) {
+        if (!isSafetyScreening503(err3)) throw err3;
+        await sleep(5000);
+        return callModel(withoutScreenshot(messages));
+      }
+    }
+  }
 }
 
 $("loadModels").addEventListener("click", async () => {
@@ -330,16 +392,17 @@ async function runTask(task) {
         (fresh.length ? `\nNew user instructions (these update the task, follow them):\n${fresh.join("\n")}\n` : "") +
         `\nPrevious actions:\n${history.join("\n") || "(none)"}\n\nCurrent page:\n${snapshotText(snap)}` }
     ];
-    if (screenshotForNextStep) {
+    const hasScreenshot = !!screenshotForNextStep;
+    if (hasScreenshot) {
       userContent.push({ type: "image_url", image_url: { url: screenshotForNextStep } });
       userContent[0].text += "\n\nA screenshot of the current page is attached because the previous approach got stuck. Use it to understand the layout, but still act by ref number.";
       screenshotForNextStep = null;
     }
 
-    const raw = await callModel([
+    const raw = await callModelResilient([
       { role: "system", content: SYSTEM },
       { role: "user", content: userContent }
-    ]);
+    ], { hasScreenshot, history });
     const action = parseAction(raw);
 
     if (!action) {
@@ -372,11 +435,20 @@ async function runTask(task) {
     stuckCount = signature === lastSignature ? stuckCount + 1 : 0;
     lastSignature = signature;
     if (stuckCount >= 2) {
-      if ($("screenshots").checked) {
+      if ($("screenshots").checked && Date.now() >= screenshotCooldownUntil) {
         log("step", "Agent", "Stuck. Screenshots are enabled, sending one screenshot to the model.");
         terminal("status", "Stuck. Sending one screenshot to the model, as enabled.");
         screenshotForNextStep = await capture(tab);
         history.push("Agent got stuck; a screenshot was attached to the next step.");
+        stuckCount = 0;
+        continue;
+      }
+      if ($("screenshots").checked) {
+        // Screenshot cooldown after a safety-screening 503: keep going
+        // from the page structure instead of giving up.
+        log("step", "Agent", "Stuck, but screenshots are paused after the 503. Continuing without one.");
+        terminal("status", "Stuck. Screenshots paused after the 503, continuing without one.");
+        history.push("Agent got stuck repeating an action. Screenshots are temporarily unavailable, so choose a different element or approach instead of repeating it.");
         stuckCount = 0;
         continue;
       }
@@ -415,7 +487,7 @@ async function runTask(task) {
 }
 
 async function maybeScreenshot(tab, stuckCount) {
-  return $("screenshots").checked && stuckCount >= 2;
+  return $("screenshots").checked && stuckCount >= 2 && Date.now() >= screenshotCooldownUntil;
 }
 
 async function capture(tab) {
