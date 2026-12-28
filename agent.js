@@ -117,10 +117,13 @@ function updateWorker(ctx, patch) {
 // ---------- settings (key stays in this browser only) ----------
 async function loadSettings() {
   const s = await chrome.storage.local.get(
-    ["apiKey", "model", "screenshots", "maxSteps", "visual", "parallelTabs"]);
+    ["apiKey", "model", "screenshots", "screenshotQuality", "maxSteps", "visual", "parallelTabs"]);
   if (s.apiKey) $("apiKey").value = s.apiKey;
   if (s.model) $("model").value = s.model;
   $("screenshots").checked = !!s.screenshots; // default: off
+  // default: low, for speed; only accept known values
+  $("screenshotQuality").value =
+    ["low", "medium", "high"].includes(s.screenshotQuality) ? s.screenshotQuality : "low";
   $("visual").checked = s.visual !== false; // default: on
   if (s.maxSteps) $("maxSteps").value = s.maxSteps;
   if (s.parallelTabs) $("parallelTabs").value = String(s.parallelTabs);
@@ -130,12 +133,13 @@ function saveSettings() {
     apiKey: $("apiKey").value.trim(),
     model: $("model").value.trim(),
     screenshots: $("screenshots").checked,
+    screenshotQuality: $("screenshotQuality").value,
     visual: $("visual").checked,
     maxSteps: Number($("maxSteps").value) || 20,
     parallelTabs: Number($("parallelTabs").value) || 3
   });
 }
-for (const id of ["apiKey", "model", "screenshots", "maxSteps", "visual", "parallelTabs"]) {
+for (const id of ["apiKey", "model", "screenshots", "screenshotQuality", "maxSteps", "visual", "parallelTabs"]) {
   $(id).addEventListener("change", saveSettings);
 }
 
@@ -746,6 +750,36 @@ async function runWorker(ctx, overallTask, memoryText = "") {
 
 // Screenshots photograph the active tab, so parallel captures are
 // serialized to avoid tabs fighting over focus.
+//
+// Before a screenshot is sent to the model it is shrunk and
+// JPEG-compressed at the chosen quality (Low by default): a smaller
+// image uploads faster and the model processes it faster. The trade-off
+// is that small text can blur, which is what Medium/High are for.
+const SCREENSHOT_QUALITY = {
+  low: { maxWidth: 800, jpeg: 0.5 },
+  medium: { maxWidth: 1280, jpeg: 0.7 },
+  high: { maxWidth: 1920, jpeg: 0.85 }
+};
+async function shrinkScreenshot(dataUrl) {
+  const preset = SCREENSHOT_QUALITY[$("screenshotQuality").value]
+    || SCREENSHOT_QUALITY.low;
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+    const scale = Math.min(1, preset.maxWidth / img.naturalWidth);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", preset.jpeg);
+  } catch {
+    return dataUrl; // never lose the screenshot over a resize failure
+  }
+}
 let captureQueue = Promise.resolve();
 function capture(tab) {
   const shot = async () => {
@@ -754,7 +788,8 @@ function capture(tab) {
       await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
     }
     await sleep(400);
-    return chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    const raw = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    return shrinkScreenshot(raw);
   };
   captureQueue = captureQueue.then(shot, shot);
   return captureQueue;
